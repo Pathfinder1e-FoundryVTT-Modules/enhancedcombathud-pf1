@@ -1,3 +1,24 @@
+## 0.13.0
+- Foundry v14, PathfinderV1 v12 and Argon - Combat HUD v6 compatibility. Older versions are no longer supported.
+- Support the fantasy style of Argon, including pinning items to the bar and dragging items onto weapon sets
+- Support any number of spellcasting profiles, instead of only the four spellbooks of previous system versions
+- Use the movement speed matching the movement action of the token, including crawling and using skills to climb or swim
+- Return spent actions when undoing movement, and only spend actions for movement during the own turn
+- Show a note instead of the movement bar for tokens that are not part of the combat, as their movement is not recorded
+- Show vigor and wounds instead of hit points in the health bars of the fantasy style if the actor uses them, and update them when switching the health rules
+- Show nonlethal damage in the health bar of the fantasy style
+- Show skills according to the skill items of the actor
+- Allow adding weapons without a linked attack to weapon sets
+- Add buttons for basic melee and ranged attacks
+- Split attributes, saving throws and skills into separate drawer tabs
+- Use the combat maneuvers and their unchained action costs provided by the system, including maneuvers added by other modules
+- Hide combat maneuvers for actors that have them disabled
+- No longer spend an action when cancelling the use of an item, combat maneuver or feint
+- No longer list items that currently cannot be used, such as disabled features or unequipped equipment
+- Fix dirty trick maneuver not working
+- Fix combat hud crashing when using actions belonging to a disabled action panel
+- Fix negative attack bonuses showing two minus signs in tooltips
+
 ## 0.12.1
 - Fix spellbook button for actors with multiple spellbooks not opening spellbook selection
 

@@ -66,6 +66,8 @@
       "CMDFlatFootedTotal": "DMD Dépourvu"
     },
     "Actions": {
+      "MeleeAttack": "Attaque de base au corps à corps",
+      "RangedAttack": "Attaque de base à distance",
       "Maneuver": "Manœuvres Offensives",
       "Feint": "Feinte",
       "Grapple": "Lutte",
@@ -93,6 +95,8 @@
       "None": ""
     },
     "ActionDescriptions": {
+      "MeleeAttack": "Effectuez une attaque au corps à corps avec uniquement votre bonus de base à l'attaque et le modificateur de caractéristique correspondant, par exemple pour donner un coup de poing ou utiliser une arme improvisée.",
+      "RangedAttack": "Effectuez une attaque à distance avec uniquement votre bonus de base à l'attaque et le modificateur de caractéristique correspondant, par exemple pour lancer un objet.",
       "TotalDefense": "Vous pouvez vous défendre avec une action simple. Vous gagnez un bonus d'esquive de +4 à votre CA pendant 1 round. Votre CA est augmentée dès le début de cette action. Vous ne pouvez pas cumuler la défense totale avec le combat sur la défensive ou avec le bénéfice du don Expertise du combat. Vous ne pouvez pas effectuer d'attaques d'opportunité tant que vous êtes en défense totale.",
       "FightingDefensively": "Vous pouvez choisir de combattre sur la défensive lorsque vous attaquez. Dans ce cas, vous subissez un malus de –4 sur toutes vos attaques pendant le round afin de bénéficier d'un bonus d'esquive de +2 à la CA jusqu'au début de votre prochain tour.",
       "BullRush": "Vous pouvez tenter une bousculade en tant qu'action simple ou dans le cadre d'une charge, à la place de l'attaque de corps à corps. Vous ne pouvez bousculer qu'un adversaire dont la taille ne dépasse pas une catégorie de plus que la vôtre. Cette action consiste à repousser l'ennemi sans lui infliger de dégâts. Si vous ne possédez pas le don Science de la bousculade ou une capacité similaire, initier une bousculade provoque une attaque d'opportunité de la part de la cible.<br/><br/>En cas de réussite, la cible est repoussée de 1.50 mètre. Pour chaque tranche de 5 points par laquelle votre résultat dépasse la DMD de l'adversaire, vous le repoussez de 1.50 mètre supplémentaire. Vous pouvez vous déplacer avec la cible si vous le souhaitez, à condition de disposer du déplacement suffisant. Si votre tentative échoue, votre mouvement prend fin au contact de la cible.<br/><br/>Un ennemi déplacé par une bousculade ne provoque pas d'attaque d'opportunité due au mouvement, sauf si vous possédez le don Bousculade supérieure. Vous ne pouvez pas pousser un adversaire dans une case occupée par un obstacle solide. S'il y a une autre créature sur le chemin, vous devez immédiatement effectuer un test de manœuvre offensive pour la bousculer aussi, avec un malus de –4 pour chaque créature au-delà de la première. Si vous réussissez, vous continuez de pousser les créatures sur une distance égale au plus faible résultat. Par exemple, si un guerrier bouscule un gobelin sur 4.50 m (15 ft), mais qu'il y a un autre gobelin 1.50 m (5 ft) derrière le premier, il doit faire un test de bousculade supplémentaire contre le second gobelin après avoir repoussé le premier de 1.50 m. S'il peut repousser le second de 6 m, il continue de repousser les deux gobelins sur 3 m de plus (le premier aura alors été poussé au total sur 4.50 m).",
@@ -160,8 +164,12 @@
         "TotalDefense2": "Impossible d'effectuer des Attaques d'Opportunité en Défense Totale."
       }
     },
+    "Movement": {
+      "NotInCombat": "Token hors combat",
+      "NotInCombatHint": "Ce token ne fait pas partie du combat en cours, son déplacement n'est donc pas suivi. Ajoutez-le au combat pour le suivre."
+    },
     "Error": {
-      "CannotAddNonAttackAction": "Seules les attaques ou les objets associés à une attaque peuvent être ajoutés."
+      "CannotAddNonAttackAction": "Seuls les attaques, les objets associés à une attaque ou les objets pouvant attaquer eux-mêmes peuvent être ajoutés."
     }
   }
 }

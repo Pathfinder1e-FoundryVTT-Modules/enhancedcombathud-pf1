@@ -1,57 +1,61 @@
-import {createBuff, ucFirst, useAction, useUnchainedAction} from "../../util.mjs";
+import {createBuff, getTokenDocument, inherit, ucFirst, useAction, useUnchainedAction} from "../../util.mjs";
 import {ModuleName} from "../../ech-pf1.mjs";
 
 export function specialActionButton(ARGON) {
     return class Pathfinder1eSpecialActionButton extends ARGON.MAIN.BUTTONS.ActionButton {
-        constructor({parent, type, color}) {
+        constructor({parent, type}) {
             super();
             this.type = type;
             this._parent = parent;
         }
 
+        get id() {
+            return this.type;
+        }
+
         get actionType() {
-            return this.parent.actionType;
+            return inherit(this, "actionType");
+        }
+
+        /**
+         * The combat maneuver of the system used by this button, if any. Modules can register additional maneuvers.
+         */
+        get maneuver() {
+            return pf1.registry.actions.maneuver.get(this.type);
         }
 
         get label() {
-            if (this.replacementItem) {
-                return this.replacementItem.name;
-            }
-
-            return game.i18n.localize(`ECHPF1.Actions.${ucFirst(this.type)}`);
+            const key = `ECHPF1.Actions.${ucFirst(this.type)}`;
+            if (this.maneuver && !game.i18n.has(key)) return this.maneuver.name;
+            return game.i18n.localize(key);
         }
 
         get isUnchained() {
-            if (this.parent?.isUnchained !== undefined) {
-                return this.parent.isUnchained;
-            }
-
-            if (this.parent?.parent?.isUnchained !== undefined) {
-                return this.parent.parent.isUnchained
-            }
+            return inherit(this, "isUnchained");
         }
 
         get isValid() {
             return true;
         }
 
-        hasTooltip() {
-            return true;
+        get hasTooltip() {
+            return this.type !== "none";
         }
-
 
         get actionCost() {
             if (!this.isUnchained) {
                 return 1;
             }
 
+            // The cost of maneuvers comes from the system. Grapple has no fixed cost there, as it depends on the situation.
+            const activation = this.maneuver?.activation?.unchained;
+            if (activation?.type === "action") {
+                return activation.cost || 1;
+            }
+
             switch (this.type) {
-                case "dirtyTrick":
-                case "reposition":
-                case "drag":
                 case "grapple":
                 case "totalDefense":
-                case "steal":
                     return 2;
 
                 default:
@@ -64,26 +68,13 @@ export function specialActionButton(ARGON) {
                 return null;
             }
 
-            let subtitle = null;
-            switch (this.type) {
-                case "bullRush":
-                case "dirtyTrick":
-                case "disarm":
-                case "drag":
-                case "overrun":
-                case "steal":
-                case "grapple":
-                case "reposition":
-                case "sunder":
-                case "trip":
-                    subtitle = game.i18n.localize("ECHPF1.CombatManeuver");
-                    break;
-            }
+            const descriptionKey = `ECHPF1.ActionDescriptions.${ucFirst(this.type)}`;
+            const description = this.maneuver && !game.i18n.has(descriptionKey) ? "" : game.i18n.localize(descriptionKey);
 
             return {
                 title: this.label,
-                description: await TextEditor.enrichHTML(game.i18n.localize(`ECHPF1.ActionDescriptions.${ucFirst(this.type)}`)),
-                subtitle,
+                description: await foundry.applications.ux.TextEditor.implementation.enrichHTML(description),
+                subtitle: this.maneuver ? game.i18n.localize("ECHPF1.CombatManeuver") : null,
                 details: null,
                 properties: null,
                 propertiesLabel: null,
@@ -92,11 +83,11 @@ export function specialActionButton(ARGON) {
         }
 
         get icon() {
-            if (this.replacementItem?.img) {
-                return this.replacementItem.img;
-            }
-
             switch (this.type) {
+                case "meleeAttack":
+                    return "modules/enhancedcombathud/icons/svg/crossed-swords.svg";
+                case "rangedAttack":
+                    return "icons/svg/target.svg";
                 case "feint":
                     return `modules/${ModuleName}/icons/return-arrow.svg`;
                 case "bullRush":
@@ -140,48 +131,50 @@ export function specialActionButton(ARGON) {
                     return `modules/${ModuleName}/icons/sword-clash.svg`;
                 case "aidAnotherDefense":
                     return `modules/${ModuleName}/icons/shield-bash.svg`;
+                default:
+                    return this.maneuver?.img ?? "";
             }
         }
 
         async _onLeftClick(event) {
+            const token = getTokenDocument(this.token) ?? undefined;
+
+            if (this.maneuver) {
+                const result = await this.actor.rollAttack({maneuver: this.type, token});
+                if (!result || result.error) return;
+            }
+
             switch (this.type) {
+                case "none":
+                    return;
+
                 case "feint":
-                    await this.actor.rollSkill("blf");
+                    // Rolls return nothing if they have been cancelled
+                    if (!await this.actor.rollSkill("bluff", {token})) return;
                     break;
 
-                case "bullRush":
-                case "dirtyTrick":
-                case "disarm":
-                case "drag":
-                case "overrun":
-                case "steal":
-                case "grapple":
-                case "reposition":
-                case "sunder":
-                case "trip":
-                    await this.actor.rollCMB({
-                        cmbType: this.type
-                    });
+                case "meleeAttack":
+                case "rangedAttack": {
+                    const result = await this.actor.rollAttack({ranged: this.type === "rangedAttack", token});
+                    if (!result || result.error) return;
                     break;
+                }
 
                 case "dropProne":
-                    await this.actor.setConditions({'prone': true})
+                    await this.actor.setConditions({prone: true});
                     break;
 
                 case "standUp":
-                    await this.actor.setConditions({'prone': false})
+                    await this.actor.setConditions({prone: false});
                     break;
 
                 case "totalDefense":
-                case "fightingDefensively":
-                    let buff = await this.actor.getItemByTag(this.type);
-                    if (!buff) {
-                        buff = await createBuff(this.actor, this.type);
-                    }
-                    await buff?.update({
-                        "system.active": true
-                    });
+                case "fightingDefensively": {
+                    const buff = this.actor.itemTypes.buff.find(item => item.system.tag === this.type)
+                        ?? await createBuff(this.actor, this.type);
+                    await buff?.setActive(true);
                     break;
+                }
             }
 
             if (this.isUnchained) {
@@ -192,29 +185,7 @@ export function specialActionButton(ARGON) {
         }
 
         get colorScheme() {
-            return this.parent.colorScheme;
-        }
-
-        async render(...args) {
-            await super.render(...args);
-
-            if (this.item?.flags[ModuleName]?.specialaction) {
-                switch (this.colorScheme) {
-                    case 1:
-                        this.element.style.backgroundColor = "var(--ech-bonusAction-base-background)";
-                        break;
-                    case 2:
-                        this.element.style.backgroundColor = "var(--ech-freeAction-base-background)";
-                        break;
-                    case 3:
-                        this.element.style.backgroundColor = "var(--ech-reaction-base-background)";
-                        break;
-                    case 0:
-                    default:
-                        this.element.style.backgroundColor = "var(--ech-mainAction-base-background)";
-                        break;
-                }
-            }
+            return inherit(this, "colorScheme") ?? null;
         }
     }
 }

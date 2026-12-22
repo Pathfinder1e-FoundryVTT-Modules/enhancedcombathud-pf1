@@ -1,117 +1,70 @@
 import {drawerButton} from "../buttons/drawerButton.mjs";
-import {ucFirst} from "../../util.mjs";
+import {configLabel, getTokenDocument} from "../../util.mjs";
 
 export function drawerPanel(ARGON) {
     return class Pathfinder1eDrawerPanel extends ARGON.DRAWER.DrawerPanel {
-        get title() {
-            return `${game.i18n.localize("PF1.Attributes")}, ${game.i18n.localize("PF1.SavingThrowPlural")} & ${game.i18n.localize("PF1.Skills")}`;
+        get rollOptions() {
+            return {token: getTokenDocument(this.token) ?? undefined};
+        }
+
+        _createButton(label, value, onClick) {
+            const DrawerButton = drawerButton(ARGON);
+
+            return new DrawerButton([
+                {label, onClick},
+                {
+                    label: value,
+                    onClick,
+                    style: "display: flex; justify-content: flex-end;"
+                }
+            ]);
+        }
+
+        _createSkillButton({id, item}, prefix = "") {
+            return this._createButton(
+                prefix + foundry.utils.escapeHTML(item.name),
+                item.system.mod,
+                () => this.actor.rollSkill(id, this.rollOptions)
+            );
         }
 
         get categories() {
-            const DrawerButton = drawerButton(ARGON);
-
             const actor = this.actor;
-            const useBackgroundSkills = game.settings.get("pf1", "allowBackgroundSkills");
-            const backgroundSkills = ["art", "lor"];
+            // Every entry is displayed as its own tab. The classic style has no space for more than an icon per tab.
+            const createCategory = (label, icon, buttons) => ({
+                title: label,
+                icon: ui.ARGON.isFantasy ? null : icon,
+                categories: [{
+                    gridCols: "7fr 2fr",
+                    captions: [
+                        {label: game.i18n.localize(label)},
+                        {label: game.i18n.localize("PF1.Roll.Label")}
+                    ],
+                    buttons
+                }]
+            });
 
             return [
-                {
-                    gridCols: "7fr 2fr",
-                    captions: [
-                        {
-                            label: game.i18n.localize("PF1.Attributes")
-                        },
-                        {
-                            label: game.i18n.localize("PF1.Roll")
-                        }
-                    ],
-                    buttons: ["str", "dex", "con", "int", "wis", "cha"].map(ability =>
-                        new DrawerButton([
-                            {
-                                label: pf1.config.abilities[ability],
-                                onClick: () => actor.rollAbilityTest(ability)
-                            },
-                            {
-                                label: actor.system.abilities[ability].total,
-                                onClick: () => actor.rollAbilityTest(ability),
-                                style: "display: flex; justify-content: flex-end;"
-                            }
-                        ]))
-                },
-                {
-                    gridCols: "7fr 2fr",
-                    captions: [
-                        {
-                            label: game.i18n.localize("PF1.SavingThrowPlural")
-                        },
-                        {
-                            label: game.i18n.localize("PF1.Roll")
-                        }
-                    ],
-                    buttons: ["fort", "ref", "will"].map(save => new DrawerButton([
-                        {
-                            label: pf1.config.savingThrows[save],
-                            onClick: () => actor.rollSavingThrow(save)
-                        },
-                        {
-                            label: actor.system.attributes.savingThrows[save].total,
-                            onClick: () => actor.rollSavingThrow(save),
-                            style: "display: flex; justify-content: flex-end;"
-                        }
-                    ]))
-                },
+                createCategory("PF1.Attributes", "fa-solid fa-dumbbell", ["str", "dex", "con", "int", "wis", "cha"].map(ability =>
+                    this._createButton(
+                        configLabel(pf1.config.abilities[ability]),
+                        actor.system.abilities[ability].total ?? "-",
+                        () => actor.system.rollAbility(ability, this.rollOptions)
+                    )
+                )),
+                createCategory("PF1.SavingThrow.many", "fa-solid fa-shield-halved", ["fort", "ref", "will"].map(save =>
+                    this._createButton(
+                        configLabel(pf1.config.savingThrows[save]),
+                        actor.system.attributes.savingThrows[save].total,
+                        () => actor.rollSavingThrow(save, this.rollOptions)
+                    )
+                )),
                 // TODO: Thin out or remove the skill buttons, they're massive
-                {
-                    gridCols: "7fr 2fr",
-                    captions: [
-                        {
-                            label: game.i18n.localize("PF1.Skills")
-                        },
-                        {
-                            label: game.i18n.localize("PF1.Roll")
-                        }
-                    ],
-                    buttons: Object.entries(actor.system.skills).map((skillData) => {
-                        const [skillId, skill] = skillData;
-
-                        if(!useBackgroundSkills && backgroundSkills.includes(skillId)) return [];
-
-                        let skillButtonGroup = [
-                            new DrawerButton([
-                                {
-                                    label: skill.name || pf1.config.skills[skillId],
-                                    onClick: () => actor.rollSkill(skillId)
-                                },
-                                {
-                                    label: skill.mod,
-                                    onClick: () => actor.rollSkill(skillId),
-                                    style: "display: flex; justify-content: flex-end;"
-                                }
-                            ])
-                        ]
-
-                        if (skill.subSkills) {
-                            Object.entries(skill.subSkills).map(subSkillData => {
-                                const [subSkillId, subSkill] = subSkillData;
-
-                                skillButtonGroup.push(new DrawerButton([
-                                    {
-                                        label: '- ' + (subSkill.name || pf1.config.skills[subSkillId]),
-                                        onClick: () => actor.rollSkill(`${skillId}.subSkills.${subSkillId}`)
-                                    },
-                                    {
-                                        label: subSkill.mod,
-                                        onClick: () => actor.rollSkill(`${skillId}.subSkills.${subSkillId}`),
-                                        style: "display: flex; justify-content: flex-end;"
-                                    }
-                                ]))
-                            })
-                        }
-
-                        return skillButtonGroup;
-                    }).flat(1)
-                }
-            ]
+                createCategory("PF1.Skill.many", "fa-solid fa-graduation-cap", actor.getSkillTree({sort: true, sets: false}).flatMap(skill => [
+                    this._createSkillButton(skill),
+                    ...skill.children.map(subSkill => this._createSkillButton(subSkill, "- "))
+                ]))
+            ];
         }
     }
 }

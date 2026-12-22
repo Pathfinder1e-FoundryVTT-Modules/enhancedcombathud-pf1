@@ -1,17 +1,20 @@
 {
   "id": "enhancedcombathud-pf1",
   "title": "Argon - Combat HUD (PF1)",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "compatibility": {
-    "minimum": "12",
-    "verified": "12"
+    "minimum": "14",
+    "verified": "14"
   },
   "relationships": {
     "requires": [
       {
         "id": "enhancedcombathud",
         "type": "module",
-        "compatibility": {}
+        "compatibility": {
+          "minimum": "6.0.0",
+          "verified": "6.0.9"
+        }
       }
     ],
     "systems": [
@@ -19,8 +22,8 @@
         "id": "pf1",
         "type": "system",
         "compatibility": {
-          "minimum": "11.0",
-          "verified": "11.0"
+          "minimum": "12.0",
+          "verified": "12.1"
         }
       }
     ]

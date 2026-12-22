@@ -66,6 +66,8 @@
       "CMDFlatFootedTotal": "AdfF KMV"
     },
     "Actions": {
+      "MeleeAttack": "Einfacher Nahkampfangriff",
+      "RangedAttack": "Einfacher Fernkampfangriff",
       "Maneuver": "Kampfmanöver",
       "Feint": "Finte",
       "Grapple": "Ringkampf",
@@ -93,6 +95,8 @@
       "None": ""
     },
     "ActionDescriptions": {
+      "MeleeAttack": "Führe einen Nahkampfangriff nur mit deinem Grund-Angriffsbonus und dem passenden Attributsmodifikator aus, zum Beispiel für einen Faustschlag oder mit einer improvisierten Waffe.",
+      "RangedAttack": "Führe einen Fernkampfangriff nur mit deinem Grund-Angriffsbonus und dem passenden Attributsmodifikator aus, zum Beispiel um einen Gegenstand zu werfen.",
       "TotalDefense": "Du kannst dich mit einer Standard-Aktion verteidigen. Dabei erhältst du eine Runde lang einen Ausweichbonus von +4 auf deine RK. Diese verbessert sich sofort bei Beginn dieser Aktion. Du darfst Volle Verteidigung allerdings weder mit defensivem Kämpfen oder dem Talent Defensive Kampfweise kombinieren. Aus einer Vollen Verteidigung heraus kannst du keine Gelegenheitsangriffe ausführen.",
       "FightingDefensively": "Du kannst dich dazu entscheiden defensiv zu kämpfen. In diesem Fall erhältst du einen Malus von – 4 auf alle Angriffe in deiner Runde und gewinnst bis zum Beginn deines nächsten Zuges einen Ausweichbonus +2 auf deine RK.",
       "BullRush": "Du kannst einen Ansturm als Standard-Aktion oder als Teil eines Sturmangriffs anstelle des Nahkampfangriffs ausführen. Du kannst einen Ansturm nur auf Gegner ausführen, die maximal eine Größenkategorie größer als du sind. Ein Ansturm hat das Ziel, einen Gegner in gerader Linie rückwärts zu schieben, ohne ihn dabei zu verletzen. Wenn du nicht das Talent Verbesserter Ansturm oder eine ähnliche Fähigkeit besitzt, provoziert dein Ansturm einen Gelegenheitsangriff durch das Ziel deines Manövers.<br/><br/>Ist dein Angriff ein Erfolg, wird das Ziel um 1,50 m rückwärts getrieben. Für je 5 Punkte, um die dein Angriffswurf die KMV deines Gegners übertrifft, kannst du das Ziel um weitere 1,50 m rückwärts drängen. Du kannst, wenn du das möchtest, dich mit dem Ziel mit bewegen, musst allerdings über die dazu notwendige Bewegungsrate verfügen. Misslingt dein Angriff, endet deine Bewegung genau vor dem Gegner.<br/><br/>Ein Feind, der durch einen Ansturm bewegt wird, provoziert mit dieser Bewegung keine Gelegenheitsangriffe, sofern du nicht über das Talent Mächtiger Ansturm verfügst. Du kannst mit einem Ansturm eine Kreatur nicht in ein Feld bewegen, dass von einem festen Objekt oder Hindernis besetzt ist. Wenn eine andere Kreatur sich im Weg deines Ansturms befindet, musst du unverzüglich einen Wurf auf Kampfmanöver ausführen, um einen Ansturm auch gegen diese Kreatur auszuführen. Für jede weitere Kreatur, die du außer der ersten Kreatur bewegst, erhältst du auf diesen Wurf einen Malus von – 4. Bei einem Erfolg kannst du die Kreaturen soweit treiben, wie es dem geringeren der Ergebnisse entspricht. Wenn ein Kämpfer zum Beispiel einen Goblin mit einem Ansturm 4,50 m weit bewegt, 1,50 m hinter dem ersten aber ein weiterer Goblin steht, muss er einen weiteren Wurf auf Kampfmanöver gegen den zweiten Goblin ablegen, nachdem er den ersten Goblin 1,50 m weit bewegt hat. Wenn er aufgrund des Wurfergebnisses den zweiten Goblin 6m weit bewegen könnte, darf er beide Goblins weitere 3m weit bewegen (da er dann den ersten Goblin insgesamt 4,50 m weit bewegt haben wird).",
@@ -160,8 +164,12 @@
         "TotalDefense2": "Kann keine Gelegenheitsangriffe ausführen, da in Voller Verteidigung."
       }
     },
+    "Movement": {
+      "NotInCombat": "Token nicht im Kampf",
+      "NotInCombatHint": "Dieser Token ist nicht Teil des aktuellen Kampfes, daher wird seine Bewegung nicht erfasst. Füge ihn dem Kampf hinzu, um sie zu erfassen."
+    },
     "Error": {
-      "CannotAddNonAttackAction": "Nur Angriffe oder Gegenstände mit verbundenen Angriffen können hinzugefügt werden."
+      "CannotAddNonAttackAction": "Nur Angriffe, Gegenstände mit verbundenen Angriffen oder Gegenstände, die selbst angreifen können, können hinzugefügt werden."
     }
   }
 }

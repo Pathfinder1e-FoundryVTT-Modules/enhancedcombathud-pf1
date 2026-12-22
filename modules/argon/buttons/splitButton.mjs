@@ -1,3 +1,5 @@
+import {inherit} from "../../util.mjs";
+
 export function splitButton(ARGON) {
     return class Pathfinder1eSplitButton extends ARGON.MAIN.BUTTONS.SplitButton {
         get isValid() {
@@ -5,21 +7,15 @@ export function splitButton(ARGON) {
         }
 
         get actionType() {
-            return this.parent?.actionType;
+            return inherit(this, "actionType");
         }
 
         get colorScheme() {
-            return this.parent.colorScheme;
+            return inherit(this, "colorScheme") ?? null;
         }
 
         get isUnchained() {
-            if (this.parent?.isUnchained !== undefined) {
-                return this.parent.isUnchained;
-            }
-
-            if (this.parent?.parent?.isUnchained !== undefined) {
-                return this.parent.parent.isUnchained
-            }
+            return inherit(this, "isUnchained");
         }
     }
 }

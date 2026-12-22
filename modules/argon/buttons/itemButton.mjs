@@ -1,43 +1,58 @@
 import {
+    configLabel,
+    getTokenDocument,
+    inherit,
+    isUnchainedActionEconomy,
     renderAttackString,
     renderCriticalChanceString,
-    renderSaveString,
     renderTemplateString,
     useAction,
     useUnchainedAction
 } from "../../util.mjs";
 import {ModuleName} from "../../ech-pf1.mjs";
 
+// Activation types spending an action of another type
+const ACTION_TYPES = {
+    attack: "standard",
+    round: "full",
+    immediate: "swift"
+};
+
+const UNCHAINED_ACTION_TYPES = {
+    attack: "action",
+    aoo: "reaction"
+};
 
 export function itemButton(ARGON) {
     return class Pathfinder1eItemButton extends ARGON.MAIN.BUTTONS.ItemButton {
         constructor(args) {
             super(args);
-            this._parent = args.parent;
+            // Argon creates buttons for items pinned to the bar without a parent
+            this._parent = args.parent ?? null;
+        }
+
+        get label() {
+            return this.item?.name ?? "";
+        }
+
+        get icon() {
+            return this.item?.img ?? "";
         }
 
         get isUnchained() {
-            if (this.parent?.isUnchained !== undefined) {
-                return this.parent.isUnchained;
-            }
-
-            if (this.parent?.parent?.isUnchained !== undefined) {
-                return this.parent.parent.isUnchained
-            }
+            return inherit(this, "isUnchained") ?? isUnchainedActionEconomy();
         }
 
         get actionType() {
-            if (this.parent?.actionType) {
-                return this.parent.actionType;
-            }
+            const inherited = inherit(this, "actionType");
+            if (inherited) return inherited;
 
-            if (this.parent?.parent?.actionType) {
-                return this.parent.parent.actionType
-            }
+            const type = this.item?.defaultAction?.activation?.type;
+            return (this.isUnchained ? UNCHAINED_ACTION_TYPES : ACTION_TYPES)[type] ?? type;
         }
 
         get actionCost() {
-            return this.isUnchained ? this.item.defaultAction?.activation.cost : 1;
+            return this.isUnchained ? (this.item?.defaultAction?.activation?.cost ?? 1) : 1;
         }
 
         get isValid() {
@@ -52,7 +67,7 @@ export function itemButton(ARGON) {
             return true;
         }
 
-        hasTooltip() {
+        get hasTooltip() {
             return true;
         }
 
@@ -62,283 +77,201 @@ export function itemButton(ARGON) {
                 return null;
             }
 
-            const rollData = await this.actor.getRollData();
+            const {system} = item;
+            const action = item.defaultAction;
+            const rollData = action?.getRollData() ?? item.getRollData();
+            const identified = system.identified !== false;
 
-            const identified = item.system.identified !== undefined ? item.system.identified : true;
-
-            const title = identified ? item.name : (item.system.unidentified.name || game.i18n.localize("PF1.Unidentified"))
-            const description = identified ? (item.system.description.value || item.fullDescription) : item.system.description.unidentified;
-            const footerText = identified ? (item.fullDescription !== item.system.shortDescription ? item.system.shortDescription : null) : null;
+            const title = identified ? item.name : (system.unidentified?.name || game.i18n.localize("PF1.Unidentified.Label"));
+            const description = (identified ? system.description?.value : system.description?.unidentified) || "";
+            const footerText = (identified ? system.description?.summary : null) || "";
 
             let subtitle = null;
-            let details = [];
-            let properties = [];
+            const details = [];
+            const properties = [];
             let propertiesLabel = null;
 
+            const addDetail = (label, value) => {
+                if (value === null || value === undefined || value === "") return;
+                details.push({label: game.i18n.localize(label), value});
+            };
+            const addProperty = (label) => {
+                if (label) properties.push({label});
+            };
+
             switch (item.type) {
-                case "spell":
-                    subtitle = pf1.config.spellSchools[item.system.school];
+                case "spell": {
+                    subtitle = configLabel(pf1.config.spellSchools[system.school]);
                     propertiesLabel = game.i18n.localize("PF1.DescriptorPlural");
-                    properties = Array.from(item.system.descriptors.total)
-                        .filter(type => type.trim().length)
-                        .map(type => {
-                            return {label: type.trim()}
-                        })
+                    system.descriptors?.names?.forEach(addProperty);
 
-                    if (item.system.subschool.total.size) {
-                        details.push({
-                            label: game.i18n.localize("PF1.Subschool"),
-                            value: item.system.subschool.names.join(", ")
-                        })
-                    }
-
-                    const components = Object.entries(item.system.components)
-                        .filter(comp => comp[1])
-                        .map(comp => pf1.config.spellComponents[comp[0]])
-                        .filter(comp => comp);
-
-                    if (components.length) {
-                        details.push({
-                            label: game.i18n.localize("PF1.Components"),
-                            value: components.join(", ")
-                        })
-                    }
-
-                    if (item.defaultAction.effect) {
-                        details.push({
-                            label: game.i18n.localize("PF1.SpellEffect"),
-                            value: item.defaultAction.effect
-                        })
-                    }
-
+                    addDetail("PF1.Subschool", system.subschool?.names?.join(", "));
+                    addDetail("PF1.SpellComponents.Short", system.getComponents({compact: true}).join(", "));
+                    addDetail("PF1.Effect.one", action?.effect);
                     break;
+                }
 
                 case "feat":
-                    subtitle = item.system.abilityType ? pf1.config.abilityTypes[item.system.abilityType]?.long : null;
+                    subtitle = configLabel(pf1.config.abilityTypes[system.abilityType]);
                     break;
 
                 case "weapon":
-                    propertiesLabel = game.i18n.localize("PF1.WeaponProperties");
-                    properties = Object.entries(item.system.properties)
-                        .filter(prop => prop[1])
-                        .map(prop => {
-                            return {
-                                label: pf1.config.weaponProperties[prop[0]]
-                            }
-                        })
-                // Intentional fallthrough
                 case "attack":
-                    subtitle = Array.from(item.system.weaponGroups.total).join(", ");
+                    subtitle = system.weaponGroups?.names?.join(", ");
+                    propertiesLabel = game.i18n.localize("PF1.WeaponProperties");
 
-                    if (item.system.masterwork) {
-                        properties.push({
-                            label: game.i18n.localize("PF1.Masterwork"),
-                        })
+                    for (const property of system.properties ?? []) {
+                        addProperty(configLabel(pf1.config.weaponProperties[property]) || property);
                     }
 
-                    if (item.system.broken) {
-                        properties.push({
-                            label: game.i18n.localize("PF1.Broken"),
-                        })
+                    if (system.masterwork) addProperty(game.i18n.localize("PF1.Masterwork"));
+                    if (system.isBroken || system.broken) addProperty(game.i18n.localize("PF1.Broken"));
+
+                    for (const [alignment, active] of Object.entries(system.alignments ?? {})) {
+                        if (active) addProperty(configLabel(pf1.config.damageResistances[alignment]));
                     }
 
-                    for (let i in item.system.alignments) {
-                        if (item.system.alignments[i]) {
-                            properties.push({
-                                label: pf1.config.damageResistances[i]
-                            })
-                        }
+                    if (system.normalMaterial) {
+                        addProperty(pf1.registry.materials.get(system.normalMaterial)?.name ?? system.normalMaterial);
                     }
 
-                    if (item.system.material?.normal?.value) {
-                        properties.push({
-                            label: item.system.material.normal.custom
-                                ? item.system.material.normal.value
-                                : pf1.registry.materialTypes.get(item.system.material.normal.value)?.name
-                        })
+                    if (system.enh || system.material?.addon?.has("magic")) {
+                        addProperty(game.i18n.localize("PF1.Materials.Types.magic") + (system.enh ? ` (+${system.enh})` : ""));
                     }
 
-                    if (item.system.enh || item.system.material?.addon?.includes("magic")) {
-                        properties.push({
-                            label: game.i18n.localize("PF1.Materials.Types.magic")
-                                + (item.system.enh ? " (+" + item.system.enh + ')' : "")
-                        })
-                    }
-
-                    if (item.system.material?.addon?.includes("epic")) {
-                        properties.push({
-                            label: game.i18n.localize("PF1.Materials.Types.epic")
-                        })
-                    }
-
-                    break;
-
-                case "equipment":
-                    if (item.system.subType === "wondrous") {
-                        subtitle = item.system.subType ? pf1.config.equipmentSlots.wondrous[item.system.slot] : null;
-                    } else {
-                        subtitle = item.system.subType ? pf1.config.equipmentTypes[item.system.subType]._label : null;
-                    }
-
-                    if (item.system.armor.value) {
-                        details.push({
-                            label: game.i18n.localize("PF1.ACNormal"),
-                            value: ('+' + (item.system.armor.value + item.system.armor.enh)).replace('+-', '-')
-                        })
-                        details.push({
-                            label: game.i18n.localize("PF1.MaxDexShort"),
-                            value: item.system.armor.dex || '-'
-                        })
-                        details.push({
-                            label: game.i18n.localize("PF1.ACP"),
-                            value: '-' + item.system.armor.acp
-                        })
+                    if (system.material?.addon?.has("epic")) {
+                        addProperty(game.i18n.localize("PF1.Materials.Types.epic"));
                     }
                     break;
+
+                case "equipment": {
+                    subtitle = system.subType === "wondrous"
+                        ? configLabel(pf1.config.equipmentSlots.wondrous[system.slot])
+                        : configLabel(pf1.config.equipmentTypes[system.subType]);
+
+                    const armor = system.armor;
+                    if (armor?.value) {
+                        const bonus = armor.value + (armor.enh || 0);
+                        addDetail("PF1.AC.Abbr", (bonus < 0 ? "" : "+") + bonus);
+                        addDetail("PF1.MaxDex.Abbr", armor.dex ?? "-");
+                        addDetail("PF1.ACP.Label", armor.acp ? `-${armor.acp}` : "0");
+                    }
+                    break;
+                }
             }
 
-            const action = item.defaultAction;
             if (action) {
+                const labels = action.getLabels({rollData});
+
                 if (action.hasAttack) {
-                    details.push({
-                        label: game.i18n.localize("PF1.AttackRollBonus"),
-                        value: renderAttackString(action)
-                    })
-
-                    details.push({
-                        label: game.i18n.localize("PF1.CriticalThreatRange"),
-                        value: renderCriticalChanceString(action)
-                    })
-
-                    if (action.touch) {
-                        details.push({
-                            label: game.i18n.localize("PF1.TouchAttack"),
-                            value: game.i18n.localize("PF1.Yes")
-                        })
-                    }
+                    addDetail("PF1.AttackRollBonus", renderAttackString(action, rollData));
+                    addDetail("PF1.Critical.Range", renderCriticalChanceString(action));
+                    if (action.touch) addDetail("PF1.TouchAttack", game.i18n.localize("PF1.Yes"));
                 }
 
                 if (action.hasDamage) {
-                    details.push({
-                        label: game.i18n.localize(action.isHealing ? "PF1.Healing" : "PF1.Damage"),
-                        value: pf1.utils.formula.actionDamage(action, rollData, {combine: false})
-                    })
+                    addDetail(
+                        action.isHealing ? "PF1.Heal.Label" : "PF1.Damage.Label",
+                        pf1.utils.formula.actionDamage(action, {simplify: false, strict: false})
+                    );
                 }
 
-                if (action.hasTemplate) {
-                    details.push({
-                        label: game.i18n.localize("PF1.MeasureTemplate"),
-                        value: renderTemplateString(action)
-                    })
+                if (action.hasTemplate) addDetail("PF1.Area.Template", renderTemplateString(action, rollData));
+
+                addDetail("PF1.Range.Label", labels.range);
+                if (action.minRange > 0) {
+                    const unit = pf1.utils.convertDistance(0)[1];
+                    addDetail("PF1.Range.Min", `${action.minRange} ${configLabel(pf1.config.measureUnitsShort[unit]) || unit}`);
                 }
 
-                if (action.maxRange && action.maxRange) {
-                    const distanceValues = pf1.utils.convertDistance(action.maxRange);
-                    details.push({
-                        label: game.i18n.localize("PF1.Range"),
-                        value: action.maxRange > 0 ? `${action.maxRange} ${distanceValues[1]}` : null
-                    })
-                }
-
-                if (action.minRange) {
-                    const distanceValues = pf1.utils.convertDistance(action.minRange);
-                    details.push({
-                        label: game.i18n.localize("PF1.MinRange"),
-                        value: action.minRange > 0 ? `${action.minRange} ${distanceValues[1]}` : null
-                    })
-                }
-
-                if (action.target.value) {
-                    details.push({
-                        label: game.i18n.localize("PF1.Targets"),
-                        value: action.target.value
-                    })
-                }
-
-                if (action.duration.value) {
-                    details.push({
-                        label: game.i18n.localize("PF1.Duration"),
-                        value: action.duration.value + ' ' + pf1.config.timePeriods[action.duration.units]
-                    })
-                }
-
-                if (action.hasSave) {
-                    details.push({
-                        label: game.i18n.localize("PF1.Save"),
-                        value: await renderSaveString(action, rollData)
-                    })
-                }
+                addDetail("PF1.Target.many", labels.targets);
+                addDetail("PF1.Duration", labels.duration);
+                if (action.hasSave) addDetail("PF1.Save", `${labels.saveType} ${labels.save}`);
             }
 
-            if (item.system.sr) {
-                details.push({
-                    label: game.i18n.localize("PF1.SpellResistance"),
-                    value: game.i18n.localize("PF1.Yes")
-
-                })
+            if (item.type === "spell" && system.sr) {
+                addDetail("PF1.SpellResistance.Label", game.i18n.localize("PF1.Yes"));
             }
+
+            const TextEditor = foundry.applications.ux.TextEditor.implementation;
+            const enrichOptions = {rollData, relativeTo: item};
 
             return {
                 title,
-                description: await TextEditor.enrichHTML(description),
+                description: await TextEditor.enrichHTML(description, enrichOptions),
                 subtitle,
                 details,
                 properties,
                 propertiesLabel,
-                footerText: await TextEditor.enrichHTML(footerText)
+                footerText: await TextEditor.enrichHTML(footerText, enrichOptions)
             }
         }
 
         get quantity() {
-            if (this.item?.type === "spell") {
-                if (this.item.system.level === 0) return null;
+            const item = this.item;
+            if (!item) return null;
 
-                if (this.item.useSpellPoints()) return (typeof this.item.getSpellPointCost == 'function' ? this.item.getSpellPointCost() : this.item.spellLevel);
+            if (item.type === "spell") {
+                const {system} = item;
+                const spellbook = system.getProfile()?.system;
 
-                if (this.item.spellbook.spellPreparationMode === "spontaneous") return null;
+                if (system.atWill || !spellbook) return null;
+                if (system.usesSpellPoints) return system.getDefaultChargeCost();
+                if (system.level === 0 && !spellbook.cantrips.limited) return null;
+                if (spellbook.spontaneous) return null;
             }
 
-            if (this.item?.isCharged) {
-                let chargeCost = this.item.getDefaultChargeCost() || 1;
+            if (!item.isCharged || !Number.isFinite(item.charges)) return null;
 
-                return Math.floor(this.item.charges / chargeCost);
-            }
+            const cost = item.defaultAction?.getChargeCostSync()?.total;
+            return Math.floor(item.charges / (cost > 0 ? cost : 1));
         }
 
         async _onLeftClick(event) {
-            await this.item.use();
+            const item = this.item;
+            if (!item) return;
+            this._clearReach();
 
-            if (this.isUnchained) {
-                useUnchainedAction(this.actionType, this.actionCost);
-            } else {
-                useAction(this.actionType);
-            }
+            // Actions cannot be determined after use, as the item might have been consumed
+            const {isUnchained, actionType, actionCost} = this;
 
-            if (this.parent.isAccordionPanelCategory) {
-                Hooks.callAll("ECHPF1.spellUsed", this.item);
-            }
+            const result = await item.use({token: getTokenDocument(this.token) ?? undefined});
+            // Use has been cancelled or was not possible
+            if (!result || result.error) return;
+
+            if (isUnchained) useUnchainedAction(actionType, actionCost);
+            else useAction(actionType);
+        }
+
+        /**
+         * Argon replaces the regular mouse enter listener with this one if tooltips are enabled.
+         */
+        async _onTooltipMouseEnter(event, locked) {
+            this._onMouseEnter(event);
+            return super._onTooltipMouseEnter(event, locked);
         }
 
         async _onMouseEnter(event) {
             super._onMouseEnter(event);
 
-            if (game.settings.get(ModuleName, "ShowActionReachOnCanvas")) {
-                pf1.canvas.attackReach.showAttackReach(this.token, this.item, this.item.defaultAction);
-            }
+            const action = this.item?.defaultAction;
+            const token = getTokenDocument(this.token)?.object;
+            if (!action || !token || !game.settings.get(ModuleName, "ShowActionReachOnCanvas")) return;
+
+            this._isHovered = true;
+            await pf1.canvas.attackReach.render(token, action);
+            if (!this._isHovered) pf1.canvas.attackReach.clear();
         }
 
         async _onMouseLeave(event) {
             super._onMouseLeave(event);
-            if (game.settings.get(ModuleName, "ShowActionReachOnCanvas")) {
-                pf1.canvas.attackReach.clearHighlight();
-            }
+            this._clearReach();
         }
 
-        activateListeners(html) {
-            this.element.onmouseup = this._onMouseUp.bind(this);
-            this.element.onmousedown = this._onMouseDown.bind(this);
-            this.element.onmouseover = this._onMouseEnter.bind(this);
-            this.element.onmouseout = this._onMouseLeave.bind(this);
+        _clearReach() {
+            if (!this._isHovered) return;
+            this._isHovered = false;
+            pf1.canvas.attackReach.clear();
         }
     }
 }

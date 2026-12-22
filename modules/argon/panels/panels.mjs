@@ -1,5 +1,5 @@
 import {BaseModuleName, ModuleName} from "../../ech-pf1.mjs";
-import {getUsedSpellBookIds, ucFirst} from "../../util.mjs";
+import {getUsedSpellBookIds, isUnchainedActionEconomy, ucFirst} from "../../util.mjs";
 import {
     buttonPanelActionButton,
     buttonPanelItemButton, spellbookButtonPanelActionButton,
@@ -10,10 +10,8 @@ import {specialActionButton} from "../buttons/specialActionButton.mjs";
 import {itemButton} from "../buttons/itemButton.mjs";
 
 export function panels(ARGON) {
-    const isUnchainedActionEconomy = game.settings.get("pf1", "unchainedActionEconomy");
-
     let panels = [];
-    if (isUnchainedActionEconomy) {
+    if (isUnchainedActionEconomy()) {
         panels = [
             unchainedActionPanel(ARGON),
             reactionActionPanel(ARGON),
@@ -33,17 +31,10 @@ export function panels(ARGON) {
         ARGON.PREFAB.PassTurnPanel,
         ARGON.PREFAB.MacroPanel
     ]).filter(panel => {
-        switch (panel.name) {
-            case "PassTurnPanel":
-                break;
+        if (panel === ARGON.PREFAB.PassTurnPanel) return true;
+        if (panel === ARGON.PREFAB.MacroPanel) return game.settings.get(ModuleName, "ShowMacroPanel");
 
-            default:
-                if (!game.settings.get(ModuleName, `Show${panel.name.replace("Pathfinder1e", "")}`)) {
-                    return false;
-                }
-        }
-
-        return true;
+        return game.settings.get(ModuleName, `Show${panel.name.replace("Pathfinder1e", "")}`);
     });
 }
 
@@ -73,29 +64,28 @@ function actionPanel(ARGON) {
             return false;
         }
 
-        get hasMultipleSpellbooks() {
-            return getUsedSpellBookIds(this.actor).length > 1;
-        }
-
         _onNewRound(combat) {
             this.isActionUsed = false;
             this.updateActionUse();
         }
 
-        async _getButtons() {
-            let buttons = [];
+        /**
+         * With only a single spellbook, there is no need for selecting one.
+         */
+        _getSpellButton() {
+            const spellbookIds = getUsedSpellBookIds(this.actor);
+            if (spellbookIds.length > 1) {
+                return new (spellButtonPanelActionButton(ARGON))({parent: this});
+            }
 
-
-            return buttons.filter(button => button.isValid);
+            return new (spellbookButtonPanelActionButton(ARGON))({parent: this, spellbookId: spellbookIds[0]});
         }
 
-
-        get weapons() {
-            return this.actor.items.filter(item => item.type === "weapon");
-        }
-
-        get equippedWeapons() {
-            return this.weapons.filter(weapon => weapon.system.equipped);
+        async render(...args) {
+            const element = await super.render(...args);
+            // Argon only looks for direct descendants of its action panel when placing pinned items
+            Hooks.callAll("renderActionPanelArgonComponent", this, this.element, this.actor);
+            return element;
         }
     }
 }
@@ -119,25 +109,23 @@ function standardActionPanel(ARGON) {
             const SpecialActionButton = specialActionButton(ARGON);
             const ItemButton = itemButton(ARGON);
             const SplitButton = splitButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
-            const SpellbookButtonPanelItemButton = spellbookButtonPanelActionButton(ARGON);
 
             buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: true}));
             buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: false}));
 
             buttons.push(new SplitButton(
-                new ButtonPanelActionButton({parent: this, type: "maneuver"}),
-                new SpecialActionButton({parent: this, type: "feint"})
+                new SpecialActionButton({parent: this, type: "meleeAttack"}),
+                new SpecialActionButton({parent: this, type: "rangedAttack"})
             ))
 
-            if (this.hasMultipleSpellbooks) {
-                buttons.push(new SpellButtonPanelActionButton({parent: this}));
-            } else {
-                buttons.push(new SpellbookButtonPanelItemButton({
-                    parent: this,
-                    spellbookId: getUsedSpellBookIds(this.actor)[0]
-                }));
-            }
+            const feintButton = new SpecialActionButton({parent: this, type: "feint"});
+            // Maneuvers can be disabled in the settings of the actor
+            buttons.push(this.actor.system.config?.noManeuvers
+                ? new SplitButton(feintButton, new SpecialActionButton({parent: this, type: "none"}))
+                : new SplitButton(new ButtonPanelActionButton({parent: this, type: "maneuver"}), feintButton)
+            );
+
+            buttons.push(this._getSpellButton());
 
             buttons.push(new SplitButton(
                 new SpecialActionButton({parent: this, type: "totalDefense"}),
@@ -169,14 +157,13 @@ function movementActionPanel(ARGON) {
             const ButtonPanelItemButton = buttonPanelItemButton(ARGON);
             const SplitButton = splitButton(ARGON);
             const SpecialActionButton = specialActionButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
 
             buttons.push(new SplitButton(
                 new SpecialActionButton({parent: this, type: "drawSheathe"}),
                 new SpecialActionButton({parent: this, type: "standUp"}),
             ))
 
-            buttons.push(new SpellButtonPanelActionButton({parent: this}));
+            buttons.push(this._getSpellButton());
             buttons.push(new ButtonPanelItemButton({parent: this, type: "feat"}));
             buttons.push(new ButtonPanelItemButton({parent: this, type: "equipment"}));
             buttons.push(new ButtonPanelItemButton({parent: this, type: "consumable"}));
@@ -200,18 +187,8 @@ function swiftActionPanel(ARGON) {
             let buttons = [];
 
             const ButtonPanelItemButton = buttonPanelItemButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
-            const SpellbookButtonPanelItemButton = spellbookButtonPanelActionButton(ARGON);
 
-
-            if (this.hasMultipleSpellbooks) {
-                buttons.push(new SpellButtonPanelActionButton({parent: this}));
-            } else {
-                buttons.push(new SpellbookButtonPanelItemButton({
-                    parent: this,
-                    spellbookId: getUsedSpellBookIds(this.actor)[0]
-                }));
-            }
+            buttons.push(this._getSpellButton());
 
             buttons.push(new ButtonPanelItemButton({parent: this, type: "feat"}));
             buttons.push(new ButtonPanelItemButton({parent: this, type: "equipment"}));
@@ -239,22 +216,13 @@ function fullActionPanel(ARGON) {
             const SpecialActionButton = specialActionButton(ARGON);
             const SplitButton = splitButton(ARGON);
             const ItemButton = itemButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
-            const SpellbookButtonPanelItemButton = spellbookButtonPanelActionButton(ARGON);
 
             if (game.settings.get(ModuleName, `ShowWeaponsInFullPanel`)) {
                 buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: true}));
                 buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: false}));
             }
 
-            if (this.hasMultipleSpellbooks) {
-                buttons.push(new SpellButtonPanelActionButton({parent: this}));
-            } else {
-                buttons.push(new SpellbookButtonPanelItemButton({
-                    parent: this,
-                    spellbookId: getUsedSpellBookIds(this.actor)[0]
-                }));
-            }
+            buttons.push(this._getSpellButton());
 
             buttons.push(new SplitButton(
                 new SpecialActionButton({parent: this, type: "coupDeGrace"}),
@@ -289,7 +257,7 @@ function freeActionPanel(ARGON) {
         }
 
         get isUnchained() {
-            return game.settings.get("pf1", "unchainedActionEconomy");
+            return isUnchainedActionEconomy();
         }
 
         async _getButtons() {
@@ -298,17 +266,8 @@ function freeActionPanel(ARGON) {
             const ButtonPanelItemButton = buttonPanelItemButton(ARGON);
             const SpecialActionButton = specialActionButton(ARGON);
             const SplitButton = splitButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
-            const SpellbookButtonPanelItemButton = spellbookButtonPanelActionButton(ARGON);
 
-            if (this.hasMultipleSpellbooks) {
-                buttons.push(new SpellButtonPanelActionButton({parent: this}));
-            } else {
-                buttons.push(new SpellbookButtonPanelItemButton({
-                    parent: this,
-                    spellbookId: getUsedSpellBookIds(this.actor)[0]
-                }));
-            }
+            buttons.push(this._getSpellButton());
 
             buttons.push(new SplitButton(
                 new SpecialActionButton({parent: this, type: "fightingDefensively"}),
@@ -353,12 +312,14 @@ function unchainedActionPanel(ARGON) {
             return "action";
         }
 
+        get colorScheme() {
+            return 0;
+        }
+
         async _getButtons() {
             let buttons = [];
 
             const ButtonPanelItemButton = buttonPanelItemButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
-            const SpellbookButtonPanelItemButton = spellbookButtonPanelActionButton(ARGON);
             const ItemButton = itemButton(ARGON);
             const ButtonPanelActionButton = buttonPanelActionButton(ARGON);
             const SpecialActionButton = specialActionButton(ARGON);
@@ -368,18 +329,18 @@ function unchainedActionPanel(ARGON) {
             buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: false}));
 
             buttons.push(new SplitButton(
-                new ButtonPanelActionButton({parent: this, type: "maneuver"}),
-                new SpecialActionButton({parent: this, type: "feint"})
+                new SpecialActionButton({parent: this, type: "meleeAttack"}),
+                new SpecialActionButton({parent: this, type: "rangedAttack"})
             ))
 
-            if (this.hasMultipleSpellbooks) {
-                buttons.push(new SpellButtonPanelActionButton({parent: this}));
-            } else {
-                buttons.push(new SpellbookButtonPanelItemButton({
-                    parent: this,
-                    spellbookId: getUsedSpellBookIds(this.actor)[0]
-                }));
-            }
+            const feintButton = new SpecialActionButton({parent: this, type: "feint"});
+            // Maneuvers can be disabled in the settings of the actor
+            buttons.push(this.actor.system.config?.noManeuvers
+                ? new SplitButton(feintButton, new SpecialActionButton({parent: this, type: "none"}))
+                : new SplitButton(new ButtonPanelActionButton({parent: this, type: "maneuver"}), feintButton)
+            );
+
+            buttons.push(this._getSpellButton());
 
             buttons.push(new SplitButton(
                 new SpecialActionButton({parent: this, type: "totalDefense"}),
@@ -411,25 +372,20 @@ function reactionActionPanel(ARGON) {
             return "reaction";
         }
 
+        get colorScheme() {
+            return 3;
+        }
+
         async _getButtons() {
             let buttons = [];
 
             const ButtonPanelItemButton = buttonPanelItemButton(ARGON);
-            const SpellButtonPanelActionButton = spellButtonPanelActionButton(ARGON);
-            const SpellbookButtonPanelItemButton = spellbookButtonPanelActionButton(ARGON);
             const ItemButton = itemButton(ARGON);
 
             buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: true}));
             buttons.push(new ItemButton({item: null, parent: this, isWeaponSet: true, isPrimary: false}));
 
-            if (this.hasMultipleSpellbooks) {
-                buttons.push(new SpellButtonPanelActionButton({parent: this}));
-            } else {
-                buttons.push(new SpellbookButtonPanelItemButton({
-                    parent: this,
-                    spellbookId: getUsedSpellBookIds(this.actor)[0]
-                }));
-            }
+            buttons.push(this._getSpellButton());
 
             buttons.push(new ButtonPanelItemButton({parent: this, type: "feat"}));
             buttons.push(new ButtonPanelItemButton({parent: this, type: "equipment"}));
